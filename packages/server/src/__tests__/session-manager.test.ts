@@ -319,4 +319,19 @@ describe('SessionManager.updateStatus', () => {
     const updated = await manager.getSession(s.orderId);
     expect(updated!.status).toBe('pending');
   });
+
+  it('updateStatus transitions submitting to expired', async () => {
+    const { manager } = makeManager();
+    const s = await createSession(manager, { expiresAt: Date.now() - 1000 });
+
+    // Put session into the state the submit endpoint leaves it in
+    await manager.updateStatus(s.orderId, 'submitting');
+    let updated = await manager.getSession(s.orderId);
+    expect(updated!.status).toBe('submitting');
+
+    // Simulate what the sweep (or GET handler) does
+    await manager.updateStatus(s.orderId, 'expired');
+    updated = await manager.getSession(s.orderId);
+    expect(updated!.status).toBe('expired');
+  });
 });

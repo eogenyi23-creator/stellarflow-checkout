@@ -58,6 +58,11 @@ const SESSIONS_API_KEY = process.env.SESSIONS_API_KEY;
 // Optional: restrict CORS to a specific origin (e.g. "https://yourstore.com").
 // Defaults to same-origin (false) in production; set to "*" only for local dev.
 const CORS_ORIGIN = process.env.CORS_ORIGIN ?? false;
+// Interval for the background sweep that expires stuck 'submitting' sessions.
+const SESSION_SWEEP_INTERVAL_MS = parseInt(
+  process.env.SESSION_SWEEP_INTERVAL_MS ?? '60000',
+  10,
+);
 
 // File used to persist the Horizon cursor across restarts.
 // Override via CURSOR_FILE env var; defaults to a file in the project root.
@@ -192,6 +197,28 @@ app.use('/api', checkoutRouter);
 const escrowRouter = createEscrowRouterFromEnv(NETWORK, SESSIONS_API_KEY);
 app.use('/api', escrowRouter);
 
+// ─── Session expiry sweep ─────────────────────────────────────────────────────
+
+// Periodically transitions 'submitting' sessions that have passed their
+// expiresAt to 'expired'. Covers the case where the customer closes their
+// browser tab after wallet submission — without a sweep those sessions remain
+// stuck in 'submitting' indefinitely, inflating GET /api/sessions counts.
+const sweepInterval = setInterval(async () => {
+  try {
+    const sessions = await sessionManager.listSessions();
+    const now = Date.now();
+    for (const s of sessions) {
+      if (s.status === 'submitting' && now > s.expiresAt) {
+        await sessionManager.updateStatus(s.orderId, 'expired');
+      }
+    }
+  } catch (err) {
+    console.error('[sweep] Session expiry sweep error:', err);
+  }
+}, SESSION_SWEEP_INTERVAL_MS);
+
+console.log(`[sweep] Session expiry sweep enabled (interval: ${SESSION_SWEEP_INTERVAL_MS}ms)`);
+
 // Health check
 app.get('/health', (_req, res) => {
   res.json({
@@ -219,10 +246,12 @@ const server = app.listen(PORT, () => {
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
+  clearInterval(sweepInterval);
   listener.stop();
   server.close(() => process.exit(0));
 });
 process.on('SIGINT', () => {
+  clearInterval(sweepInterval);
   listener.stop();
   server.close(() => process.exit(0));
 });

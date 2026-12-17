@@ -156,24 +156,6 @@ if (session.status === 'submitting' && Date.now() > session.expiresAt) {
 ```
 A more complete fix also stores the `txHash` on the session at submission time and queries Horizon for it before deciding whether to expire or mark paid — this handles the case where the transaction actually landed but the server never received the SSE confirmation.
 
-### Gap 2 — Background sweep for unqueried stuck sessions
-
-**Problem:** The on-demand reconcile in Gap 1 only fires when the order is next polled. If no one queries a stuck session (e.g. the customer abandoned the tab), the session stays in `submitting` indefinitely. This inflates the "active" session count and could prevent the idempotency store from being cleaned up correctly.
-
-**Minimal fix (post-MVP):** A `setInterval` sweep in `server.ts` that runs every 60 seconds, calls `sessionManager.listSessions()`, and transitions any `submitting` session past `expiresAt` to `expired`:
-```ts
-setInterval(async () => {
-  const sessions = await sessionManager.listSessions();
-  const now = Date.now();
-  for (const s of sessions) {
-    if (s.status === 'submitting' && now > s.expiresAt) {
-      await sessionManager.updateStatus(s.orderId, 'expired');
-    }
-  }
-}, 60_000);
-```
-This sweep intentionally does not query Horizon for each `txHash` — that would be N Horizon calls per sweep cycle. The correct approach is to store the `txHash` at submission time (see Gap 1) and only query Horizon if the hash is present.
-
 ---
 
 ## System Architecture
@@ -430,7 +412,6 @@ These are explicitly out of scope for v1 but should be tracked as GitHub issues:
 | Webhook signing | HMAC-SHA256 signature header for webhook security |
 | Dashboard UI | Merchant review queue for flagged payments |
 | Stuck-session expiry | Transition `submitting` sessions to `expired` after `expiresAt` (see Known gaps above) |
-| Background sweep | Periodic sweep to resolve stuck `submitting` sessions without a query trigger (see Known gaps above) |
 
 ---
 

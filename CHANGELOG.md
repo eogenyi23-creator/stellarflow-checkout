@@ -12,6 +12,60 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — fix/escrow-real-auth-tests
+
+**Changes:**
+- `contracts/escrow/src/lib.rs`: added two new tests using per-address `env.mock_auths()` instead of `env.mock_all_auths()`:
+  - `test_release_by_non_merchant_rejected_with_real_auth`: proves that authorising only a non-merchant address cannot satisfy `record.merchant.require_auth()`.
+  - `test_payer_refund_before_timeout_rejected_with_real_auth`: proves that even with the payer's real auth, the `TimeoutNotElapsed` guard fires before the timeout elapses.
+
+**Why:** The existing auth tests (`test_release_requires_merchant_auth_structural`, `test_release_by_wrong_address_fails`, `test_third_party_cannot_refund_after_timeout`) use `mock_all_auths()` which approves every `require_auth()` call unconditionally. These new tests use `mock_auths()` with specific addresses to more precisely verify the contract's auth enforcement. Closes #47.
+
+**Tests:**
+```
+npm run test:contracts  ⚠️  (cargo not available in this environment — both new tests carry #[ignore = "requires Rust/cargo toolchain"])
+npm run lint            ✅
+npm run typecheck       ✅
+```
+
+---
+
+### 2025-07-14 — fix/submitting-expiry-on-get
+
+**Changes:**
+- `packages/server/src/checkout-router.ts` `GET /checkout/:orderId`: added a side-effect expiry check — if `session.status === 'submitting'` and `Date.now() > session.expiresAt`, the handler calls `sessionManager.updateStatus(orderIdBig, 'expired')` and returns `{ status: 'expired' }` instead of the stale `submitting` value. Added a comment noting the GET call may change session status.
+- `packages/server/src/__tests__/checkout-router.test.ts`: new test `GET /:orderId transitions submitting→expired after expiresAt`.
+- `docs/claims-audit.md`: new VERIFIED row for the new behaviour.
+
+**Why:** A customer who submits via the in-browser wallet path and whose transaction is never confirmed on-chain would see `status: 'submitting'` forever, even after the quote window closed. Closes #37.
+
+**Tests:**
+```
+npm run lint                  ✅
+npm run typecheck             ✅
+npm test -- --forceExit       ✅
+bash scripts/check_claims.sh  ✅
+```
+
+### 2025-07-14 — fix/session-expiry-sweep
+
+**Changes:**
+- `packages/demo/src/server.ts`: added a `setInterval` sweep (default 60 s, configurable via `SESSION_SWEEP_INTERVAL_MS`) that calls `sessionManager.listSessions()` and transitions any `submitting` session past `expiresAt` to `expired`. Logs `[sweep] Session expiry sweep enabled (interval: <N>ms)` on startup. The interval is cleared in both SIGTERM and SIGINT graceful-shutdown handlers.
+- `packages/demo/.env.example`: documented `SESSION_SWEEP_INTERVAL_MS` with a comment.
+- `packages/server/src/__tests__/session-manager.test.ts`: new test `updateStatus transitions submitting to expired`.
+- `ARCHITECTURE.md`: removed Gap 2 from "Known gaps"; removed the "Background sweep" row from the stretch-goals table.
+
+**Why:** Sessions that enter `submitting` and whose tab is closed by the user remain stuck indefinitely, inflating the active session count returned by `GET /api/sessions`. Closes #38.
+
+**Tests:**
+```
+npm run lint                  ✅
+npm run typecheck             ✅
+npm test -- --forceExit       ✅
+```
+
+---
+
 ### 2026-11-23 — docs/node-version-fix
 
 **Changes:**
