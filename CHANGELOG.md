@@ -12,6 +12,25 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — fix/submitting-expiry-on-get
+
+**Changes:**
+- `packages/server/src/checkout-router.ts` `GET /checkout/:orderId`: added a side-effect expiry check — if `session.status === 'submitting'` and `Date.now() > session.expiresAt`, the handler calls `sessionManager.updateStatus(orderIdBig, 'expired')` and returns `{ status: 'expired' }`. Added a comment noting the GET call may change session status as a side effect.
+- `packages/server/src/__tests__/checkout-router.test.ts`: new test `GET /:orderId transitions submitting→expired after expiresAt`.
+- `docs/claims-audit.md`: new VERIFIED row for the new behaviour.
+
+**Why:** A customer who submits via the in-browser wallet path and whose transaction is never confirmed on-chain would see `status: submitting` forever, even after the quote window closed. Closes #37.
+
+**Tests:**
+```
+npm run lint                  ✅
+npm run typecheck             ✅
+npm test -- --forceExit       ✅
+bash scripts/check_claims.sh  ✅
+```
+
+---
+
 ### 2026-11-23 — docs/node-version-fix
 
 **Changes:**

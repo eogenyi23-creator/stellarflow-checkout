@@ -39,6 +39,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | Payment deduplicated by txHash | README.md § How it works | `PaymentProcessor` / `IdempotencyStore` | `returns matched:false for a duplicate txHash` | VERIFIED |
 | Quote expires; late payment flagged for review | README.md § How it works | `PaymentProcessor.process` | `flags expired quote as review_required` | VERIFIED |
 | Exact payment → `payment.confirmed` webhook | README.md § Server-side integration | `SessionManager.handlePayment` | `fires payment.confirmed webhook with correct txHash` | VERIFIED |
+| GET /checkout/:orderId transitions submitting→expired when past expiresAt | README.md § Session lifecycle | `checkout-router.ts` `GET /checkout/:orderId` | `GET /:orderId transitions submitting→expired after expiresAt` | VERIFIED |
 | payerAddress == merchantAddress rejected at server | README.md § Escrow trust model | `escrow-router.ts` `POST /api/escrow` | `400 when payerAddress equals merchantAddress (self-escrow)` | VERIFIED |
 | amount == 0 rejected at server | README.md § Escrow trust model | `escrow-router.ts` `POST /api/escrow` | `400 when amount is zero` | VERIFIED |
 | In-flight guard: concurrent duplicate submit rejected 409 | README.md § Escrow trust model | `escrow-router.ts` in-flight Set | `409 on concurrent duplicate (in-flight guard)` | VERIFIED |

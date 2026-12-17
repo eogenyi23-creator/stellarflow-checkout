@@ -281,6 +281,30 @@ describe('GET /api/checkout/:orderId', () => {
     const res = await request(app).get(`/api/checkout/${orderId}`).expect(200);
     expect(res.body.status).toBe('paid');
   });
+
+  it('GET /:orderId transitions submitting→expired after expiresAt', async () => {
+    const { store, app } = buildApp();
+
+    // Session stuck in 'submitting' with an already-elapsed quote window
+    const submittingExpiredSession = {
+      orderId: 42n,
+      label: 'Stuck Submitting',
+      asset: { code: 'XLM' as const },
+      amount: '10.0000000',
+      destination: MERCHANT,
+      expiresAt: Date.now() - 1000,
+      status: 'submitting' as const,
+      network: NETWORK,
+    };
+    await store.create(submittingExpiredSession);
+
+    const res = await request(app)
+      .get('/api/checkout/42')
+      .expect(200);
+
+    expect(res.body.status).toBe('expired');
+    expect(res.body.orderId).toBe('42');
+  });
 });
 
 // ─── POST /api/checkout/:orderId/tx ──────────────────────────────────────────

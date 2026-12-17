@@ -153,6 +153,23 @@ export function createCheckoutRouter(opts: CheckoutRouterOptions): Router {
         return;
       }
 
+      // NOTE: status may change as a side effect of this GET call.
+      // If a session is in 'submitting' and the quote window has closed, we
+      // transition it to 'expired' here so pollers never get stuck on
+      // 'submitting' forever after the wallet path completes without confirmation.
+      if (session.status === 'submitting' && Date.now() > session.expiresAt) {
+        await sessionManager.updateStatus(orderIdBig, 'expired');
+        res.json({
+          orderId: session.orderId.toString(),
+          status: 'expired',
+          label: session.label,
+          expiresAt: new Date(session.expiresAt).toISOString(),
+          asset: session.asset,
+          amount: session.amount,
+        });
+        return;
+      }
+
       res.json({
         orderId: session.orderId.toString(),
         status: session.status,
